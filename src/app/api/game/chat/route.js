@@ -6,9 +6,9 @@ export async function POST(request) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
 
-    if (!apiKey) {
+    if (!apiKey || !/^[\x21-\x7E]+$/.test(apiKey)) {
       return NextResponse.json(
-        { error: "Gemini API key is missing." },
+        { error: "Invalid or missing Gemini API key." },
         { status: 500 }
       );
     }
@@ -40,7 +40,6 @@ export async function POST(request) {
     }
 
     const moveNames = moves.map((move) => move.name);
-
     const ai = new GoogleGenAI({ apiKey });
 
     const systemInstruction = `
@@ -83,16 +82,35 @@ Answer in friendly, simple English.
       },
     ];
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents,
-      config: {
-        systemInstruction,
-        maxOutputTokens: 500,
-      },
-    });
+    const models = [
+      "gemini-3.5-flash-lite",
+      "gemini-2.5-flash",
+    ];
 
-    if (!response.text) {
+    let response;
+
+    for (const model of models) {
+      try {
+        response = await ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            systemInstruction,
+            maxOutputTokens: 500,
+          },
+        });
+
+        if (response.text) break;
+      } catch (error) {
+        console.error(`Battle AI ${model} Error:`, error);
+
+        if (model === models[models.length - 1]) {
+          throw error;
+        }
+      }
+    }
+
+    if (!response?.text) {
       return NextResponse.json(
         { error: "AI returned an empty response." },
         { status: 502 }
